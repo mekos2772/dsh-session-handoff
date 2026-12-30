@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session handoff",
+    "description": "Enable Auto handoff and choose Continuous or Pause on completion. At step 78 or about 180K tokens with work remaining, the assistant writes HANDOFF.md. A verified handoff starts another local session with the same switch and mode, using more model calls. Manual sessions start off. The main AI may change settings or confirm project completion from step 41 of each session."
+  }
+}
