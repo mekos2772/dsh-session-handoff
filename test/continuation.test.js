@@ -124,6 +124,7 @@ test('token trigger and apply_patch receipt can also launch', async () => {
 
 for (const [reason, setup] of Object.entries({
   disabled: h => { h.state.settings.enabled = false },
+  compact: h => { h.state.settings.trigger = 'compact' },
   early: h => { h.state.count = 77 },
   subagent: h => { h.first.session.header.origin = 'subagent' },
   nested: h => { h.first.session.header.delegationDepth = 2 },

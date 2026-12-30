@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-session-handoff",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Continue unfinished DSH work across sessions or pause on project completion.",
+  "description": "Compact or hand off DSH sessions, revisit selected conversations and optionally archive older handoffs.",
   "engines": {
     "dsh": "^0.4.1-alpha.1"
   },
@@ -18,6 +18,8 @@
     "index.js",
     "control.js",
     "policy.js",
+    "compact.js",
+    "history.js",
     "continuation.js",
     "client.js",
     "skills/session-handoff/SKILL.md",

@@ -22,18 +22,20 @@ test('composer actions unwrap the desktop RPC envelope without retrying or flagg
   // Inspect the callback passed to the registered slot; no React rendering or live RPC.
   slot({ sessionId: 'session' })
   const { sendAction } = elementCall.mock.calls.at(-1).arguments[1]
-  for (const action of ['on', 'off', 'continuous', 'project']) {
+  for (const action of ['on', 'off', 'continuous', 'project', 'setup compact continuous archive-off on', 'setup handoff project archive-on']) {
     reply = { ok: true, value: { commandId: 'test', result: { kind: 'success' } } }
     assert.equal(await sendAction('session', action), null)
     assert.deepEqual(calls.at(-1), ['session', `/handoff-skill ${action}`, []])
   }
   reply = { ok: true, value: { commandId: 'test', result: { kind: 'error' } } }
   assert.equal(await sendAction('session', 'on'), 'failed')
+  reply.value.result.text = '请检查 DSH 的 compaction-basic 插件'
+  assert.equal(await sendAction('session', 'compact'), 'unavailable')
   reply = { ok: true, value: undefined }
   assert.equal(await sendAction('session', 'project'), 'missing')
   reply = { ok: false, error: { code: 'DISCONNECTED' } }
   assert.equal(await sendAction('session', 'continuous'), 'connection')
-  assert.equal(calls.length, 7)
+  assert.equal(calls.length, 10)
 })
 
 function observable(value) {
@@ -107,6 +109,7 @@ test('no target, refused lookup and self-target leave the original page alone', 
 test('inactive conversations and other panels do not query a target', t => {
   const c = client(t)
   c.enabled.set({ enabled: false }); c.status(c.id, false)
+  c.enabled.set({ enabled: true, trigger: 'compact' }); c.status(c.id, false)
   c.enabled.set({ enabled: true, mode: 'project' })
   c.panel.set({ activePanelId: 'settings' }); c.status(c.id, false)
   c.panel.set({ activePanelId: null })
@@ -124,6 +127,7 @@ for (const [reason, change] of Object.entries({
     c.panel.set({ activePanelId: null })
   },
   newTurn: c => c.status(c.id, true),
+  switchedToCompaction: c => c.enabled.set({ enabled: true, trigger: 'compact' }),
   paused: c => c.enabled.set({ enabled: false, mode: 'project', paused: true }),
   disabled: c => c.enabled.set({ enabled: false, mode: 'continuous', paused: false }),
   unloaded: c => c.dispose(),

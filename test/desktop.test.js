@@ -55,6 +55,9 @@ test('DSH command → session projection → scoped skill, replay and unload', {
   function create(id, log = [], inherited = 0, header = {}) {
     const session = {
       id, header, state: log.reduce(def.apply, def.init(header, inherited)),
+      get seq() { return log.length },
+      async readEvents() { return [...log] },
+      deriveEventMessage(event) { return event.data.message },
       append(type, data) {
         if (Array.isArray(type)) return type.map(args => this.append(...args))
         const event = { type, data, seq: log.length }
@@ -98,28 +101,29 @@ test('DSH command → session projection → scoped skill, replay and unload', {
 
   await t.test('step 40 denies every AI change; user controls and step 41 work even when off', async () => {
     assert.equal(tool.name, 'session_handoff')
-    assert.deepEqual(tool.parameters.properties.action.enum, ['status', 'on', 'off', 'continuous', 'project', 'complete'])
+    assert.deepEqual(tool.parameters.properties.action.enum, ['status', 'on', 'off', 'continuous', 'project', 'complete',
+      'compact', 'handoff', 'archive-on', 'archive-off', 'previous', 'archives', 'archive'])
     const main = create('boundary')
     step(main, 40)
     assert.match(await ai(main, 'status'), /OFF.*40 步/)
-    for (const action of ['on', 'off', 'project', 'continuous', 'complete']) {
+    for (const action of ['on', 'off', 'project', 'continuous', 'complete', 'compact', 'handoff', 'archive-on', 'archive-off']) {
       await assert.rejects(ai(main, action), /41 步/)
     }
     assert.equal(main.log.length, 40)
     assert.equal((await human(main, 'project')).kind, 'success')
-    assert.deepEqual(main.session.state.settings, { enabled: false, mode: 'project', paused: false })
+    assert.deepEqual(main.session.state.settings, { enabled: false, mode: 'project', paused: false, trigger: 'handoff', autoArchive: false })
     step(main, 1)
     assert.match(await ai(main, 'on'), /ON.*项目完成暂停.*41 步/)
     assert.match(section.text(main), /调用 session_handoff/)
     assert.equal(main.log.at(-2).data.source.kind, 'session-handoff-ai')
     assert.ok(await get(main))
     assert.match(await ai(main, 'complete'), /PAUSED/)
-    assert.deepEqual(main.session.state.settings, { enabled: false, mode: 'project', paused: true })
+    assert.deepEqual(main.session.state.settings, { enabled: false, mode: 'project', paused: true, trigger: 'handoff', autoArchive: false })
     assert.equal(await get(main), undefined)
     const replay = create('paused-replay', [...main.log])
     assert.deepEqual(replay.session.state, main.session.state)
     assert.match((await human(main, 'on')).text, /ON/)
-    assert.match(await ai(main, 'continuous'), /ON.*无限交接/)
+    assert.match(await ai(main, 'continuous'), /ON.*保持开启/)
     await assert.rejects(ai(main, 'complete'), /项目完成暂停/)
     assert.match(await ai(main, 'off'), /OFF/)
     assert.match(await ai(main, 'project'), /OFF.*项目完成暂停/)
@@ -148,10 +152,39 @@ test('DSH command → session projection → scoped skill, replay and unload', {
   await t.test('UI and tool share the same operation results and effects', async () => {
     const manual = create('manual'), automated = create('automated')
     step(manual, 41); step(automated, 41)
-    for (const action of ['on', 'project', 'complete', 'on', 'continuous', 'off']) {
+    for (const action of ['compact', 'handoff', 'on', 'archive-on', 'archive-off', 'project', 'complete', 'on', 'continuous', 'off']) {
       assert.equal((await human(manual, action)).text, await ai(automated, action))
       assert.deepEqual(manual.session.state.settings, automated.session.state.settings)
     }
+  })
+
+  await t.test('dialog setup commits atomically; unavailable backend cannot silently enable handoff', async () => {
+    const main = create('chooser')
+    ctx.agentPresets = { serviceFor: () => undefined }
+    const failed = await human(main, 'setup compact continuous archive-on on')
+    assert.equal(failed.kind, 'error')
+    assert.match(failed.text, /compaction-basic/)
+    assert.equal(main.session.state.settings.enabled, false)
+    assert.equal(main.session.state.settings.trigger, 'handoff')
+    const saved = await human(main, 'setup compact continuous archive-on')
+    assert.match(saved.text, /OFF.*保持开启.*自动压缩/)
+    assert.equal(main.session.state.settings.enabled, false)
+    assert.equal((await human(main, 'on')).kind, 'error')
+    ctx.agentPresets.serviceFor = () => ({ compactRegion() {} })
+    assert.equal((await human(main, 'setup compact continuous archive-on on')).kind, 'success')
+    step(main, 77)
+    assert.match(section.text(main), /当前为自动压缩/)
+    assert.doesNotMatch(section.text(main), /已达到自动交接阈值|使用 DSH 的 write/)
+    assert.match(await ai(main, 'status'), /保持开启.*自动压缩/)
+    main.session.append('compaction/end', { turn: 2, compactionId: 'local' })
+    assert.equal(main.session.state.compactAt, 78)
+    assert.match(await ai(main, 'status'), /156 步/)
+    assert.match(await ai(main, 'project'), /项目完成暂停.*77 步/)
+    assert.deepEqual(create('choice-replay', [...main.log]).session.state, main.session.state)
+    assert.equal((await human(main, 'handoff')).kind, 'success')
+    assert.match(section.text(main), /已达到自动交接阈值/)
+    assert.equal(main.session.state.settings.autoArchive, true)
+    assert.match(await ai(main, 'complete'), /PAUSED/)
   })
 
   await t.test('two consecutive handoffs inherit before prompt, reset steps and preserve manual overrides on rejection', async () => {
@@ -164,10 +197,22 @@ test('DSH command → session projection → scoped skill, replay and unload', {
       })
     }
     let accept = true, edit = false, expected = 'project'
+    let archive = false
+    const archived = []
     ctx.agents.withoutInitiator = fn => fn()
     Object.assign(ctx, {
       logger: { warn() {} },
-      workspaceRegistry: { resolveBySession: () => ({ id: 'project' }), environments: { mainDirectory: () => cwd } },
+      workspaceRegistry: { resolveBySession: () => ({ id: 'project', getSessionHeaders: () => archived.map(id => ({ id, createdAt: 100 })) }),
+        environments: { mainDirectory: () => cwd }, archivedSessionIds: archived, pinnedSessionIds: [],
+        archiveSession: async id => { archived.push(id) } },
+      sessionQuery: {
+        async observeSession(id) {
+          return { header: { id }, events: agents.get(id).log, cursor: agents.get(id).log.length - 1, inheritedEventCount: 0, [Symbol.dispose]() {} }
+        },
+        async readTitleSnapshots(ids) {
+          return ids.map(id => ({ status: 'fulfilled', sessionId: id, value: { session: { id, createdAt: 100 }, title: { title: 'Earlier work' } } }))
+        },
+      },
       workingDirectory: { get: () => cwd, host: () => undefined },
       agentPresets: { presetForSession: () => 'code' }, permissionPresets: { current: () => 'workspace-write' },
       sessionTitle: { rename() {} },
@@ -182,7 +227,7 @@ test('DSH command → session projection → scoped skill, replay and unload', {
         async prompt({ sessionId }) {
           const next = agents.get(sessionId)
           assert.equal(next.session.state.count, 0)
-          assert.deepEqual(next.session.state.settings, { enabled: true, mode: expected, paused: false })
+          assert.deepEqual(next.session.state.settings, { enabled: true, mode: expected, paused: false, trigger: 'handoff', autoArchive: archive })
           assert.equal(next.log[0].data.source.kind, 'session-handoff-relay')
           assert.ok(await get(next))
           if (edit) await human(next, 'project')
@@ -223,7 +268,43 @@ test('DSH command → session projection → scoped skill, replay and unload', {
     await human(retry, 'continuous')
     await human(retry, 'on'); step(retry, 78)
     assert.equal(await relay(retry), null)
-    assert.deepEqual(targets[3].session.state.settings, { enabled: true, mode: 'project', paused: false })
+    assert.deepEqual(targets[3].session.state.settings, { enabled: true, mode: 'project', paused: false, trigger: 'handoff', autoArchive: false })
+    assert.equal(targets[2].session.state.previous, null)
+    assert.equal(targets[3].session.state.previous, null)
+    assert.deepEqual(archived, [])
+    accept = true; edit = false; archive = true; expected = 'project'
+    const a = fresh('chain-A')
+    await human(a, 'setup handoff project archive-on on')
+    const addText = (s, text) => s.session.append('user/message', { source: { kind: 'user' }, content: [{ type: 'text', text }] })
+    addText(a, 'Alpha message')
+    step(a, 78)
+    assert.equal(await relay(a), 'next-4')
+    const b = targets[4]
+    assert.equal(b.session.state.previous.id, 'chain-A')
+    assert.match(await ai(b, 'previous'), /Alpha message/)
+    assert.match((await human(b, 'previous')).text, /Alpha message/)
+    assert.match(section.text(b), /previous/)
+    assert.equal(create('history-fork', [...b.log], b.log.length).session.state.previous, null)
+    assert.equal(create('history-resume', [...b.log]).session.state.previous.id, a.id)
+    addText(b, 'Beta message')
+    step(b, 78)
+    assert.equal(await relay(b), 'next-5')
+    const c = targets[5]
+    assert.deepEqual(archived, [a.id])
+    addText(b, 'not part of the handoff')
+    assert.match(await ai(c, 'previous'), /Beta message/)
+    assert.doesNotMatch(await ai(c, 'previous'), /not part of/)
+    const index = JSON.parse(await ai(c, 'archives'))
+    assert.equal(index.archives[0].sessionId, a.id)
+    const args = { action: 'archive', sessionId: a.id, page: 1 }
+    const result = await tool.execute(args, { agent: c, signal: new AbortController().signal })
+    assert.match(result, /Alpha message/)
+    assert.equal((await human(c, `archive ${a.id} 1`)).text, result)
+    assert.equal((await human(c, `archive ${b.id}`)).kind, 'error')
+    accept = false
+    step(c, 78)
+    assert.equal(await relay(c), null)
+    assert.deepEqual(archived, [a.id])
   })
 
   const spawn = create('spawn', [], 0, { origin: 'subagent', parentSession: first.id })

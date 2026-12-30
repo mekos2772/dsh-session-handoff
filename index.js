@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { COMMAND, KEY, actionOf, childGuidance, childSkill, definition, guidance, isChild } from './policy.js'
 import { installContinuation } from './continuation.js'
 import { controls } from './control.js'
+import { installCompaction } from './compact.js'
+import { READS } from './history.js'
 
 export const inject = [
-  'tools',
+  'tools', 'sessionQuery',
   'agents', 'commands', 'skills', 'sessionProjections', 'systemPrompt', 'workingDirectory',
   'workspaceRegistry', 'agentPresets', 'permissionPresets', 'sessionController', 'sessionTitle', 'fs', 'connection',
 ]
@@ -27,7 +29,9 @@ export async function apply(ctx) {
   const projection = await ctx.sessionProjections.register(definition(sdk('zod').z))
   const pressureOf = session => ctx.sessionProjections.getProjections(session, ['contextPressure']).values.contextPressure
   const stateOf = session => projection.stateOf(session)
-  const { operate, inherit, tool } = controls(ctx, stateOf)
+  const compact = installCompaction(ctx, stateOf, pressureOf, sdk('@deepseek-ai/dsh-compaction'))
+  const { operate, inherit, tool } = controls(ctx, stateOf, agent =>
+    stateOf(agent.session).settings.trigger === 'compact' ? compact.status(agent) : continuation.status(agent))
   ctx.tools.register(sdk('@deepseek-ai/dsh-tools').defineTool(tool))
   const continuation = installContinuation(ctx, stateOf, pressureOf, inherit)
   const active = new Map()
@@ -57,8 +61,10 @@ export async function apply(ctx) {
   function sync(agent) {
     const child = isChild(agent.session)
     const owner = child ? childOwner(agent) : agent
-    if (!owner || owner.session.header?.origin === 'side' || !stateOf(owner.session).settings.enabled) {
-      continuation.reset(agent)
+    const settings = owner && owner.session.header?.origin !== 'side' ? stateOf(owner.session).settings : null
+    if (!settings?.enabled || settings.trigger !== 'handoff') continuation.reset(agent)
+    if (!settings?.enabled || settings.trigger !== 'compact') compact.reset(agent)
+    if (!settings?.enabled) {
       active.get(agent)?.()
       active.delete(agent)
     } else if (!active.has(agent)) {
@@ -107,18 +113,24 @@ export async function apply(ctx) {
 
   ctx.commands.register({
     name: COMMAND,
-    description: '自动交接开关与模式 · Auto handoff and mode',
-    input: { hint: 'on | off | continuous | project | complete | status' },
-    handler({ agent, rawInput }) {
+    description: '自动压缩、交接与历史 · Compaction, handoff and history',
+    input: { hint: 'status | on | off | compact | handoff | continuous | project | complete | archive-on | archive-off | previous [page] | archives [page] | archive ID [page]' },
+    async handler({ agent, rawInput, signal }) {
       const action = actionOf(rawInput) || 'status'
       if (isChild(agent.session)) {
         if (action && action !== 'status') return { kind: 'error', text: '子代理跟随主会话，请在主会话设置自动交接。' }
         return { kind: 'success', text: `session-handoff: ${active.has(agent) ? 'ON' : 'OFF'}（跟随主会话，仅汇报进度）` }
       }
       try {
-        const result = operate(agent, action, 'user')
-        const status = action === 'status' ? continuation.status(agent) : null
-        return { kind: 'success', text: [result, status].filter(Boolean).join('\n') }
+        const [name, ...args] = (rawInput ?? '').trim().split(/\s+/u)
+        const verb = actionOf(name)
+        if (READS.includes(verb)) {
+          const sessionId = verb === 'archive' ? args.shift() : undefined
+          const page = args.length ? Number(args.shift()) : 1
+          if (args.length) throw new Error('历史命令参数过多。')
+          return { kind: 'success', text: await operate(agent, verb, 'user', { sessionId, page }, signal) }
+        }
+        return { kind: 'success', text: await operate(agent, action, 'user') }
       } catch (error) {
         return { kind: 'error', text: error.message }
       }

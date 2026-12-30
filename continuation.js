@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { due, isChild } from './policy.js'
+import { archiveOlder } from './history.js'
 
 export const RESUME = '请阅读项目根目录的 HANDOFF.md，核对当前代码与进度后继续未完成任务。'
 const FILE = 'HANDOFF.md'
@@ -78,7 +79,7 @@ async function launch(ctx, source, receipt, signal, initialize) {
       ctx.permissionPresets.current(next.session) !== targetPermission || ctx.permissionPresets.current(session) !== permission) {
     throw new Error('changed-before-send')
   }
-  const rollback = initialize(next)
+  const rollback = initialize(next, { id: source.id, workspaceId: workspace.id, end: session.seq })
   let accepted = false
   try {
     check()
@@ -111,7 +112,7 @@ export function installContinuation(ctx, stateOf, pressureOf, inherit) {
     const { session } = agent
     if (session.header.origin === 'side' || isChild(session)) return
     const state = stateOf(session)
-    if (!state.settings.enabled || !due(state.count, pressureOf(session)) || ctx.workingDirectory.host(session)) return
+    if (!state.settings.enabled || state.settings.trigger === 'compact' || !due(state.count, pressureOf(session)) || ctx.workingDirectory.host(session)) return
     const cwd = ctx.workingDirectory.get(session)
     const prior = runs.get(agent)
     if (prior?.started) return
@@ -142,7 +143,8 @@ export function installContinuation(ctx, stateOf, pressureOf, inherit) {
   ctx.on('agent/status', ({ agent, status }) => {
     const run = runs.get(agent)
     if (!run || run.started) return
-    if (status !== 'idle' || !run.completed || !idle(agent) || !stateOf(agent.session).settings.enabled) {
+    const { settings } = stateOf(agent.session)
+    if (status !== 'idle' || !run.completed || !idle(agent) || !settings.enabled || settings.trigger === 'compact') {
       reset(agent)
       return
     }
@@ -155,13 +157,14 @@ export function installContinuation(ctx, stateOf, pressureOf, inherit) {
     run.status = '正在核对交接单。'
     // The idle notification can reach the UI before create/prompt finishes.
     // Share this exact launch, not a guess based on a title or sidebar order.
-    run.target = ctx.agents.withoutInitiator(() => launch(ctx, agent, receipt, run.controller.signal, next => {
+    run.target = ctx.agents.withoutInitiator(() => launch(ctx, agent, receipt, run.controller.signal, (next, previous) => {
       const { settings, pending } = stateOf(agent.session)
-      if (!settings.enabled || pending) throw new Error('source-changed')
-      return inherit(next, settings.mode)
+      if (!settings.enabled || settings.trigger === 'compact' || pending) throw new Error('source-changed')
+      return inherit(next, settings.mode, previous, settings.autoArchive)
     }))
-      .then(sessionId => {
+      .then(async sessionId => {
         run.status = '已发送接棒指令。若未自动打开，请在侧栏查看「自动续接」会话。'
+        run.status += await archiveOlder(ctx, agent, sessionId, stateOf, run.controller.signal)
         return sessionId
       })
       .catch(() => {

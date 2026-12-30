@@ -6,33 +6,31 @@ window.__ModuleLoader__.load({
     const ns = 'session-handoff-switch'
     const strings = {
       zh: {
-        label: '自动交接', name: '自动交接', paused: '交接已暂停', resume: '项目已完成，点击重新开启自动交接。',
-        continuous: '无限交接', project: '项目完成暂停', shortContinuous: '无限', shortProject: '完成暂停',
-        toProject: '当前：无限交接。完成后保持开启，不空转。点击切换到「项目完成暂停」。',
-        toContinuous: '当前：项目完成暂停。第 41 步起，主 AI 确认项目完成后暂停。点击切换到「无限交接」。',
-        off: '点击开启自动交接。右侧可选择模式，切换模式不会开启交接。',
-        on: '续接会话继承此开关和模式。点击关闭；未跳转可查看侧栏或 /handoff-skill status。',
-        confirm: '开启自动交接？', cancel: '取消', enable: '开启',
-        info: '第 78 步或约 180K tokens 时，若仍有工作，助手会写入或覆盖项目根目录的 HANDOFF.md。自动新开的会话继承此设置，会继续消耗模型用量。',
-        continuousInfo: '无限交接：项目完成后保持开启，没有剩余工作不会新开会话。',
-        projectInfo: '项目完成暂停：主 AI 确认整个项目完成后暂停。若前 40 步内完成，请手动关闭。',
-        limit: '你随时可以操作。主 AI 从每个会话第 41 步起才可更改设置，子代理不能更改。',
-        busy: '正在更新…', denied: '当前会话不能执行命令', failed: '更新失败',
+        label: '自动交接', compact: '自动压缩', paused: '已暂停', resume: '项目已完成，点击重新开启。',
+        modal: '会话设置', choose: '达到阈值时', finish: '项目完成后', continuous: '保持开启', project: '完成暂停',
+        settings: '设置', off: '选择压缩或交接并开启', on: '关闭自动处理及 AI 历史读取',
+        saveOnly: '仅保存，不开启',
+        cancel: '取消', enable: '开启', save: '保存', threshold: '每 78 步或约 180K tokens，以先到者为准。两种动作都可能增加模型用量。',
+        handoffInfo: '工作未完成时，助手会写入或覆盖根目录 HANDOFF.md。验证后自动在新会话继续，继承这些设置。',
+        compactInfo: '留在当前会话，用 DSH 压缩较早的内容。摘要可能遗漏细节，不重置额度，失败不会改为交接。',
+        archive: '续接成功后自动归档上上段对话', archiveInfo: '例如 A → B → C，只归档 A，保留 B，可恢复。',
+        history: '开启后，主 AI 可以自主选读上一段及本工作区归档的聊天正文，不会自动加载全文。',
+        limit: '主 AI 从第 41 步起可确认项目完成并暂停；此前完成请手动关闭。',
+        busy: '正在更新…', denied: '当前会话不能执行命令', failed: '更新失败', unavailable: '压缩服务不可用。请检查 DSH 的 compaction-basic 插件，或选择交接。',
         missing: '命令未就绪', connection: '连接失败', check: '请查看 /handoff-skill status 核对状态后重试。',
       },
       en: {
-        label: 'Auto handoff', name: 'Auto handoff', paused: 'Handoff paused', resume: 'Project complete. Click to resume auto handoff.',
-        continuous: 'Continuous', project: 'Pause on finish', shortContinuous: 'Continuous', shortProject: 'Pause',
-        toProject: 'Continuous: stays on without starting idle sessions. Switch to pause on finish.',
-        toContinuous: 'Pause on finish: the main AI can pause when finished from step 41. Switch to continuous.',
-        off: 'Enable auto handoff. Selecting a mode alone does not enable it.',
-        on: 'Continuations inherit this switch and mode. Click to disable. Check the sidebar or /handoff-skill status if navigation fails.',
-        confirm: 'Enable auto handoff?', cancel: 'Cancel', enable: 'Enable',
-        info: 'At step 78 or about 180K tokens, if work remains, the assistant writes or replaces HANDOFF.md in the project root. New continuations inherit these settings and use additional model calls.',
-        continuousInfo: 'Continuous: stays on when finished, without starting a session if no work remains.',
-        projectInfo: 'Pause on finish: the main AI pauses when the project is complete. For completion before step 41, turn off manually.',
-        limit: 'You can always change settings. The main AI can do so from step 41 in each session. Subagents cannot.',
-        busy: 'Updating…', denied: 'Session commands unavailable', failed: 'Update failed',
+        label: 'Auto handoff', compact: 'Auto compact', paused: 'Paused', resume: 'Project complete. Click to resume.',
+        modal: 'Session settings', choose: 'At the threshold', finish: 'On completion', continuous: 'Stay on', project: 'Pause',
+        settings: 'Settings', off: 'Choose an action and enable it', on: 'Disable automation and AI access to history',
+        saveOnly: 'Save without enabling',
+        cancel: 'Cancel', enable: 'Enable', save: 'Save', threshold: 'Every 78 steps or about 180K tokens, whichever comes first. Both actions can use extra model calls.',
+        handoffInfo: 'For unfinished work the assistant writes or replaces HANDOFF.md in the project root. After verification, a new session continues with these settings.',
+        compactInfo: 'Summarize older context in this session. Details can be lost. This does not reset quotas or fall back to a handoff.',
+        archive: 'Auto-archive two sessions back after handoff', archiveInfo: 'A → B → C archives only A. B stays visible. You can restore A.',
+        history: 'When enabled, the main AI may choose to read chat text from the previous session and workspace archives. History is not loaded automatically.',
+        limit: 'The main AI can confirm completion and pause from step 41. Turn off manually for earlier finishes.',
+        busy: 'Updating…', denied: 'Session commands unavailable', failed: 'Update failed', unavailable: 'Compaction unavailable. Check the DSH compaction-basic plugin or choose handoff.',
         missing: 'Command unavailable', connection: 'Connection failed', check: 'Check /handoff-skill status before retrying.',
       },
     }
@@ -41,10 +39,8 @@ window.__ModuleLoader__.load({
       .dsh-handoff-controls .dsh-handoff-mode { font-size:12px; gap:4px }
       .dsh-handoff-mode::before { content:""; width:1px; height:12px; margin-inline-end:2px;
         background:var(--dsw-alias-border-l2) }
-      .dsh-handoff-short { display:none }
       @media (max-width: 900px) {
         .dsh-handoff-full { display:none }
-        .dsh-handoff-short { display:inline }
       }
       .dsh-handoff-toggle { display:inline-flex; align-items:center; justify-content:center; gap:5px;
         height:28px; padding:0 6px; margin:0; border:0; border-radius:8px; white-space:nowrap;
@@ -60,11 +56,17 @@ window.__ModuleLoader__.load({
       .dsh-handoff-toggle[aria-checked=true] .dsh-handoff-track { background:currentColor }
       .dsh-handoff-toggle[aria-checked=true] .dsh-handoff-track::after { transform:translateX(9px) }
       .dsh-handoff-error { color:var(--dsw-alias-state-error-primary); font-size:12px; font-weight:500 }
-      .dsh-handoff-confirm { width:min(360px,85vw); padding:20px; margin:auto; border-radius:16px;
+      .dsh-handoff-confirm { box-sizing:border-box; width:min(440px,92vw); max-height:88vh; overflow:auto; padding:20px; margin:auto; border-radius:16px;
         border:1px solid var(--dsw-alias-border-l1); color:var(--dsw-alias-label-primary);
         background:var(--dsw-alias-bg-layer-1); font:inherit; font-size:14px; white-space:normal; text-align:left }
       .dsh-handoff-confirm::backdrop { background:var(--dsw-alias-bg-overlay) }
-      .dsh-handoff-confirm p { margin:10px 0 18px; line-height:1.6; color:var(--dsw-alias-label-secondary) }
+      .dsh-handoff-confirm p { margin:6px 0 12px; line-height:1.5; font-size:13px; color:var(--dsw-alias-label-secondary) }
+      .dsh-handoff-confirm fieldset { border:0; margin:0; padding:0; min-width:0 }
+      .dsh-handoff-confirm legend { font-weight:500; padding:0 }
+      .dsh-handoff-confirm label { display:inline-flex; align-items:center; gap:5px; margin:6px 14px 4px 0; cursor:pointer }
+      .dsh-handoff-confirm input { margin:0; accent-color:var(--dsw-alias-brand-primary) }
+      .dsh-handoff-confirm footer { margin-top:14px }
+      .dsh-handoff-confirm button:disabled { opacity:.6; cursor:default }
       .dsh-handoff-confirm footer { display:flex; justify-content:flex-end; gap:8px }
       .dsh-handoff-confirm button { font:inherit; padding:6px 14px; border-radius:9px; cursor:pointer;
         border:1px solid var(--dsw-alias-border-l2); background:transparent; color:inherit }
@@ -77,7 +79,8 @@ window.__ModuleLoader__.load({
       let last
       function viewing(id) {
         const session = ctx.sessions.binding(id)?.session
-        return session?.projections.faceOf('sessionHandoffSettings').getSnapshot()?.enabled === true &&
+        const settings = session?.projections.faceOf('sessionHandoffSettings').getSnapshot()
+        return settings?.enabled === true && settings.trigger !== 'compact' &&
           ctx.sessions.retainInfo(id).getSnapshot().retainedBy.mainView > 0 &&
           ctx.layout.panelInfo.getSnapshot().activePanelId === null
       }
@@ -130,13 +133,15 @@ window.__ModuleLoader__.load({
           const response = await ctx.remote.commands.execute(sessionId, `/handoff-skill ${action}`, [])
           if (!response.ok) return 'connection'
           if (response.value === undefined) return 'missing'
-          return response.value.result.kind === 'success' ? null : 'failed'
+          if (response.value.result.kind === 'success') return null
+          return response.value.result.text?.includes('compaction-basic') ? 'unavailable' : 'failed'
         }
         function Toggle({ sessionId, useSession, useProjection, useAccess, useDocumentPortal, t, sendAction }) {
           const child = useSession(snapshot => snapshot.subagent != null)
           const settings = useProjection('sessionHandoffSettings')
           const enabled = settings?.enabled === true
-          const project = settings?.mode !== 'continuous'
+          const label = settings?.paused ? 'paused' : settings?.trigger === 'compact' ? 'compact' : 'label'
+          const [draft, setDraft] = React.useState(null)
           const allowed = useAccess('commands/execute')
           const [busy, setBusy] = React.useState(false)
           const [failure, setFailure] = React.useState('')
@@ -144,7 +149,17 @@ window.__ModuleLoader__.load({
           const Portal = useDocumentPortal()
           const heading = React.useId()
           const errorId = React.useId()
+          React.useLayoutEffect(() => {
+            const el = dialog.current
+            if (!draft || !el || el.open) return
+            el.showModal()
+            el.querySelector('input:checked')?.focus()
+          }, [draft])
           if (child) return null // Child policy is controlled by its live root.
+          function open(enable) {
+            setFailure('')
+            setDraft({ enable, trigger: settings?.trigger ?? 'handoff', mode: settings?.mode ?? 'project', autoArchive: !!settings?.autoArchive })
+          }
           async function change(action) {
             if (busy || !allowed) return
             setBusy(true)
@@ -152,44 +167,61 @@ window.__ModuleLoader__.load({
             try {
               const errorKey = await sendAction(sessionId, action)
               if (errorKey) setFailure(t(errorKey))
-            } catch (error) {
-              console.warn('session-handoff: command failed', error)
+              else dialog.current?.close()
+            } catch {
               setFailure(t('connection'))
             } finally {
               setBusy(false)
             }
           }
+          function choice(key, value, caption) {
+            return h('label', null, h('input', { type: 'radio', name: `${heading}-${key}`, checked: draft[key] === value,
+              onChange: () => setDraft({ ...draft, [key]: value }) }), t(caption))
+          }
+          function save() {
+            change(`setup ${draft.trigger} ${draft.mode} ${draft.autoArchive ? 'archive-on' : 'archive-off'}${draft.enable ? ' on' : ''}`)
+          }
           const reason = !allowed ? t('denied') : busy ? t('busy') : failure && `${failure} · ${t('check')}`
           const tip = reason || t(enabled ? 'on' : settings?.paused ? 'resume' : 'off')
-          const modeTip = t(project ? 'toContinuous' : 'toProject')
+          const modeTip = `${t('modal')} · ${t(settings?.mode === 'continuous' ? 'continuous' : 'project')}`
+          const error = failure && h('span', { className: 'dsh-handoff-error', role: 'alert', id: errorId, title: reason },
+            draft ? `${failure} · ${t('check')}` : failure)
+          const submit = draft?.enable ? 'enable' : enabled ? 'save' : 'saveOnly'
           return h('span', { className: 'dsh-handoff-controls' }, h('style', null, css),
             h('button', {
               type: 'button', role: 'switch', className: 'dsh-handoff-toggle',
-              'aria-label': t(settings?.paused ? 'paused' : 'name'), 'aria-checked': enabled, 'aria-busy': busy,
+              'aria-label': t(label), 'aria-checked': enabled, 'aria-busy': busy,
               'aria-describedby': failure ? errorId : undefined,
               title: tip, disabled: !allowed || busy, 'aria-haspopup': enabled ? undefined : 'dialog',
-              onClick: () => enabled ? change('off') : dialog.current.showModal(),
-            }, h('span', { className: 'dsh-handoff-track', 'aria-hidden': true }),
-            t(settings?.paused ? 'paused' : 'label')),
+              onClick: () => enabled ? change('off') : open(true),
+            }, h('span', { className: 'dsh-handoff-track', 'aria-hidden': true }), t(label)),
             h('button', {
               type: 'button', className: 'dsh-handoff-toggle dsh-handoff-mode', disabled: !allowed || busy,
-              title: reason || modeTip, 'aria-label': modeTip, 'aria-busy': busy,
-              'aria-describedby': failure ? errorId : undefined,
-              onClick: () => change(project ? 'continuous' : 'project'),
-            }, h('span', { className: 'dsh-handoff-full' }, t(project ? 'project' : 'continuous')),
-            h('span', { className: 'dsh-handoff-short' }, t(project ? 'shortProject' : 'shortContinuous')),
-            h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-              strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-            h('path', { d: 'M2 5h12l-3-3M14 11H2l3 3' }))),
-            failure && h('span', { className: 'dsh-handoff-error', role: 'alert', id: errorId, title: reason }, failure),
-            !enabled && h(Portal, null, h('dialog', { ref: dialog, className: 'dsh-handoff-confirm', 'aria-labelledby': heading },
-              h('strong', { id: heading }, t('confirm')), h('p', null, t(project ? 'projectInfo' : 'continuousInfo')),
-              h('p', null, t('info')), h('p', null, t('limit')),
-              h('footer', null,
-                h('button', { type: 'button', onClick: () => dialog.current.close() }, t('cancel')),
-                h('button', { type: 'button', onClick: () => { dialog.current.close(); change('on') } }, t('enable')),
-              ),
-            )))
+              title: reason || modeTip, 'aria-label': modeTip, 'aria-haspopup': 'dialog', onClick: () => open(false),
+            }, h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+              strokeWidth: 1.5, strokeLinecap: 'round', 'aria-hidden': true },
+              h('path', { d: 'M2 5h3m4 0h5M2 11h6m4 0h2' }), h('circle', { cx: 7, cy: 5, r: 2 }), h('circle', { cx: 10, cy: 11, r: 2 })),
+            h('span', { className: 'dsh-handoff-full' }, t('settings'))),
+            !draft && error,
+            h(Portal, null, h('dialog', { ref: dialog, className: 'dsh-handoff-confirm', 'aria-labelledby': heading,
+              onCancel: event => { if (busy) event.preventDefault() },
+              onClose: () => { setDraft(null); setFailure('') } },
+              draft && h(React.Fragment, null,
+                h('strong', { id: heading }, t('modal')), h('p', null, t('threshold')),
+                h('fieldset', { disabled: busy }, h('legend', null, t('choose')),
+                  choice('trigger', 'handoff', 'label'), choice('trigger', 'compact', 'compact')),
+                h('p', null, t(draft.trigger === 'compact' ? 'compactInfo' : 'handoffInfo')),
+                draft.trigger === 'handoff' && h(React.Fragment, null,
+                  h('label', null, h('input', { type: 'checkbox', checked: draft.autoArchive, disabled: busy,
+                    onChange: e => setDraft({ ...draft, autoArchive: e.target.checked }) }), t('archive')),
+                  h('p', null, t('archiveInfo'))),
+                h('fieldset', { disabled: busy }, h('legend', null, t('finish')),
+                  choice('mode', 'project', 'project'), choice('mode', 'continuous', 'continuous')),
+                draft.mode === 'project' && h('p', null, t('limit')), h('p', null, t('history')), error,
+                h('footer', null,
+                  h('button', { type: 'button', disabled: busy, onClick: () => dialog.current.close() }, t('cancel')),
+                  h('button', { type: 'button', disabled: !allowed || busy, onClick: save }, t(busy ? 'busy' : submit))),
+              ))))
         }
         const name = 'conversation.input.left'
         ctx.slots.inject(name, () => ctx.slots.register({

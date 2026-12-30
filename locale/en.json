@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Session handoff",
-    "description": "Enable Auto handoff and choose Continuous or Pause on completion. At step 78 or about 180K tokens with work remaining, the assistant writes HANDOFF.md. A verified handoff starts another local session with the same switch and mode, using more model calls. Manual sessions start off. The main AI may change settings or confirm project completion from step 41 of each session."
+    "title": "Session handoff and compaction",
+    "description": "Choose handoff or in-session compaction at 78 steps or about 180K tokens. Both can use extra model calls. Handoff writes HANDOFF.md and can archive two sessions back without deleting. The main AI may select the previous chat or workspace archives to read. Compaction needs the DSH backend."
   }
 }
